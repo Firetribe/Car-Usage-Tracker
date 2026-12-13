@@ -1,7 +1,8 @@
 """Constants for Car Usage Tracker."""
 
 DOMAIN = "car_usage_tracker"
-VERSION = "0.4.1"
+# Keep in sync with manifest.json. Also used as cache buster for the panel JS.
+VERSION = "1.1.1"
 
 CONF_NAME = "name"
 CONF_ODOMETER = "odometer_entity"
@@ -21,14 +22,6 @@ FALLBACK_NAME = "Car"
 STORAGE_VERSION = 1
 STORAGE_KEY_PREFIX = f"{DOMAIN}.car."
 LEGACY_STORAGE_KEY = f"{DOMAIN}.data"
-
-# A handful of older pre-multi-car builds wrote the full data blob under the
-# bare domain key with no version suffix. Reading it on first load makes
-# recovery transparent if the user upgraded from very early versions.
-EXTRA_LEGACY_KEYS = (
-    f"{DOMAIN}",
-    f"{DOMAIN}.storage",
-)
 
 SIGNAL_UPDATED = f"{DOMAIN}_updated"
 SIGNAL_ANY = f"{DOMAIN}_any_updated"

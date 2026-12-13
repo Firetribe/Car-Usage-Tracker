@@ -4,7 +4,7 @@ A Home Assistant custom integration that automatically records driving
 trips from an odometer entity (and optional battery / SoC entity) and
 breaks them down by driver.
 
-This README covers version **0.4.0**. For installation, sensor list
+This README covers version **1.1.1**. For installation, sensor list
 and configuration options see the HACS page rendered from this repo.
 
 ## What's new in 0.4.0

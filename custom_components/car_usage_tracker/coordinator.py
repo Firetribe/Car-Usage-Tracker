@@ -19,8 +19,6 @@ from .const import (
     CONF_NAME,
     CONF_ODOMETER,
     DEFAULT_IDLE_MINUTES,
-    DOMAIN,
-    EXTRA_LEGACY_KEYS,
     FALLBACK_NAME,
     LEGACY_STORAGE_KEY,
     SIGNAL_ANY,
@@ -89,6 +87,44 @@ def _normalize_trip(t: dict) -> dict:
     return trip
 
 
+MIGRATION_SOC_CHAIN = "soc_chain_v1"
+
+
+def _repair_stale_soc_starts(trips: list[dict]) -> int:
+    """Fix trips recorded before last_soc was re-based after each trip.
+
+    Builds before 1.1.0 kept last_soc at the value from before a trip, so every
+    following trip until the next SoC update outside a trip (normally charging)
+    started from the same, too high soc_start and counted the earlier trips'
+    energy again. Such a trip has the same soc_start as the trip before it; its
+    real start is the previous trip's soc_end.
+
+    A trip is left alone when it ends higher than the previous one ended,
+    because then the car was charged in between and an equal soc_start can be
+    real (e.g. charged to 100 % twice).
+
+    Returns the number of trips changed.
+    """
+    fixed = 0
+    prev: dict | None = None
+    prev_orig_start: float | None = None
+    for trip in sorted(trips, key=lambda t: t.get("start") or ""):
+        orig_start = trip.get("soc_start")
+        if (
+            prev is not None
+            and orig_start is not None
+            and orig_start == prev_orig_start
+            and prev.get("soc_end") is not None
+            and prev["soc_end"] < orig_start
+            and (trip.get("soc_end") is None or trip["soc_end"] <= prev["soc_end"])
+        ):
+            trip["soc_start"] = prev["soc_end"]
+            fixed += 1
+        prev = trip
+        prev_orig_start = orig_start
+    return fixed
+
+
 def _trip_energy(trip: dict, capacity: float | None) -> float | None:
     if capacity is None:
         return None
@@ -126,6 +162,7 @@ class CarTracker:
         self.open_trip: dict | None = None
         self.last_odo: float | None = None
         self.last_soc: float | None = None
+        self.migrations: list[str] = []
         self._store: Store = Store(
             hass, STORAGE_VERSION, f"{STORAGE_KEY_PREFIX}{entry.entry_id}"
         )
@@ -168,17 +205,9 @@ class CarTracker:
 
     # ---------- lifecycle ----------
 
-    async def _try_load(self, key: str) -> dict | None:
-        try:
-            data = await Store(self.hass, STORAGE_VERSION, key).async_load()
-        except Exception as err:  # pragma: no cover - defensive
-            _LOGGER.debug("Car tracker: load %s failed: %s", key, err)
-            return None
-        return data
-
     async def async_setup(self) -> None:
-        # 0.4.1: Tolerant loading. We try the per-car key first, then several
-        # legacy keys. We never throw trips away because of a key rename or
+        # Tolerant loading: we try the per-car key first, then the legacy
+        # single-car key for migrated v1 entries. We never throw trips away
         # because a trip record is missing a newer field; _normalize_trip
         # defaults missing fields.
         data = await self._store.async_load()
@@ -194,20 +223,6 @@ class CarTracker:
                     LEGACY_STORAGE_KEY, self.name,
                 )
 
-        if not data:
-            for key in EXTRA_LEGACY_KEYS:
-                candidate = await self._try_load(key)
-                if candidate and isinstance(candidate, dict) and (
-                    candidate.get("trips") or candidate.get("open_trip")
-                ):
-                    data = candidate
-                    data["_migrated_from_legacy"] = True
-                    self._recovered_legacy = True
-                    _LOGGER.info(
-                        "Recovered trips from legacy key %s for %s", key, self.name,
-                    )
-                    break
-
         data = data or {}
 
         # Always coerce; never filter. Even if a trip has no "drivers" key,
@@ -221,6 +236,18 @@ class CarTracker:
         self.open_trip = data.get("open_trip") if isinstance(data.get("open_trip"), dict) else None
         self.last_odo = _to_float(data.get("last_odo"))
         self.last_soc = _to_float(data.get("last_soc"))
+        raw_migrations = data.get("migrations")
+        self.migrations = list(raw_migrations) if isinstance(raw_migrations, list) else []
+
+        if MIGRATION_SOC_CHAIN not in self.migrations:
+            fixed = _repair_stale_soc_starts(self.trips)
+            self.migrations.append(MIGRATION_SOC_CHAIN)
+            self._save_now_needed = True
+            if fixed:
+                _LOGGER.warning(
+                    "%s: corrected the start SoC of %s trips that counted an "
+                    "earlier trip's energy twice", self.name, fixed,
+                )
 
         # If we recovered from a legacy location, persist immediately under
         # the per-car key so future loads don't need to fall back again.
@@ -327,27 +354,56 @@ class CarTracker:
 
     @callback
     def _close_trip(self, _now=None) -> None:
+        """Idle timer fired: the odometer has not changed for idle_seconds."""
         self._idle_unsub = None
+        self._finalize_open_trip()
+
+    @callback
+    def _finalize_open_trip(self, *, end: str | None = None) -> dict | None:
+        """Close the open trip and record it if it is long enough.
+
+        Returns the recorded trip, or None if there was no open trip or it was
+        shorter than MIN_TRIP_KM (it is discarded in that case).
+        """
+        if self._idle_unsub:
+            self._idle_unsub()
+            self._idle_unsub = None
         trip = self.open_trip
         self.open_trip = None
         if not trip:
-            return
+            return None
 
+        if end is not None:
+            trip["end"] = end
+        if trip.get("end_km") is None:
+            trip["end_km"] = self.last_odo if self.last_odo is not None else trip.get("start_km")
         distance = (trip.get("end_km") or 0) - (trip.get("start_km") or 0)
+
         soc_end = trip.get("soc_min")
         if self.battery_entity:
             soc_state = _state_float(self.hass.states.get(self.battery_entity))
             if soc_state is not None and (soc_end is None or soc_state < soc_end):
                 soc_end = soc_state
+            # While a trip is open, SoC updates only touch soc_min. Re-base
+            # last_soc now, otherwise the next trip would start from the SoC
+            # before this trip and count this trip's energy a second time.
+            self.last_soc = soc_state if soc_state is not None else soc_end
 
+        recorded: dict | None = None
         if distance >= MIN_TRIP_KM:
             trip["distance"] = round(distance, 1)
             trip["soc_end"] = soc_end
             trip.setdefault("drivers", [])
             trip.pop("soc_min", None)
-            self.trips.append(_normalize_trip(trip))
-            self._save()
+            recorded = _normalize_trip(trip)
+            self.trips.append(recorded)
+        else:
+            _LOGGER.debug("%s: discarded trip shorter than %s km", self.name, MIN_TRIP_KM)
+        # Always persist, so a discarded trip does not come back as "open"
+        # after a restart.
+        self._save()
         self._notify()
+        return recorded
 
     # ---------- user actions ----------
 
@@ -359,7 +415,9 @@ class CarTracker:
         trip = self.get_trip(trip_id)
         if trip is None:
             return False
-        trip["drivers"] = list(drivers)
+        # Only configured drivers, without duplicates. This also drops names
+        # of drivers that have since been removed in the options.
+        trip["drivers"] = [d for d in dict.fromkeys(drivers) if d in self.drivers]
         self._save()
         self._notify()
         return True
@@ -376,39 +434,15 @@ class CarTracker:
 
     @callback
     def end_open_trip(self) -> dict | None:
-        trip = self.open_trip
-        if not trip:
+        """End the running trip now (panel button / end_trip service)."""
+        if not self.open_trip:
             return None
-        if self._idle_unsub:
-            self._idle_unsub()
-            self._idle_unsub = None
-        now = dt_util.utcnow().isoformat()
-        end_km = self.last_odo if self.last_odo is not None else trip.get("start_km")
-        soc_end = trip.get("soc_min")
-        if self.battery_entity:
-            soc_state = _state_float(self.hass.states.get(self.battery_entity))
-            if soc_state is not None and (soc_end is None or soc_state < soc_end):
-                soc_end = soc_state
-        trip["end"] = now
-        trip["end_km"] = end_km
-        distance = (end_km or 0) - (trip.get("start_km") or 0)
-        self.open_trip = None
-        if distance < MIN_TRIP_KM:
-            self._notify()
-            return None
-        trip["distance"] = round(distance, 1)
-        trip["soc_end"] = soc_end
-        trip.setdefault("drivers", [])
-        trip.pop("soc_min", None)
-        normalized = _normalize_trip(trip)
-        self.trips.append(normalized)
-        self._save()
-        self._notify()
-        return normalized
+        return self._finalize_open_trip(end=dt_util.utcnow().isoformat())
 
     @callback
     def merge_trips(self, trip_ids: list[str]) -> dict | None:
-        if not trip_ids or len(trip_ids) < 2:
+        trip_ids = list(dict.fromkeys(trip_ids or []))
+        if len(trip_ids) < 2:
             return None
         selected: list[dict] = []
         for tid in trip_ids:
@@ -467,14 +501,18 @@ class CarTracker:
         }
 
     def totals(self) -> dict:
-        drivers: dict[str, dict] = {d: {"km": 0.0, "kwh": 0.0, "trips": 0.0} for d in self.drivers}
+        drivers: dict[str, dict] = {
+            d: {"km": 0.0, "kwh": 0.0, "kwh_km": 0.0, "trips": 0.0} for d in self.drivers
+        }
         unassigned_km = 0.0
         total_km = total_kwh = kwh_km = 0.0
 
         for trip in self.trips:
             dist = trip["distance"]
             energy = _trip_energy(trip, self.capacity)
-            assigned = trip.get("drivers") or []
+            # Ignore names that are not (or no longer) configured drivers, so
+            # a removed driver can never break the totals.
+            assigned = [d for d in dict.fromkeys(trip.get("drivers") or []) if d in drivers]
             total_km += dist
             if energy is not None:
                 total_kwh += energy
@@ -488,6 +526,7 @@ class CarTracker:
                 drivers[d]["trips"] += share
                 if energy is not None:
                     drivers[d]["kwh"] += energy * share
+                    drivers[d]["kwh_km"] += dist * share
 
         def avg(kwh, km):
             return round(kwh / km * 100, 2) if km > 0 and kwh > 0 else None
@@ -498,7 +537,9 @@ class CarTracker:
                     "km": round(v["km"], 1),
                     "kwh": round(v["kwh"], 1),
                     "trips": round(v["trips"], 2),
-                    "consumption": avg(v["kwh"], v["km"]),
+                    # Only distance with an energy estimate counts here, the
+                    # same way as for the car-wide average below.
+                    "consumption": avg(v["kwh"], v["kwh_km"]),
                 }
                 for d, v in drivers.items()
             },
@@ -528,6 +569,7 @@ class CarTracker:
             "open_trip": self.open_trip,
             "last_odo": self.last_odo,
             "last_soc": self.last_soc,
+            "migrations": self.migrations,
         }
 
     @callback

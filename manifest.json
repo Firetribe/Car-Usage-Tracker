@@ -1,7 +1,7 @@
 {
   "domain": "car_usage_tracker",
   "name": "Car Usage Tracker",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "documentation": "https://github.com/Firetribe/Car-Usage-Tracker",
   "issue_tracker": "https://github.com/Firetribe/Car-Usage-Tracker/issues",
   "codeowners": ["@Firetribe"],
