@@ -18,7 +18,6 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_AGGREGATE_DAYS,
     CONF_BATTERY,
     CONF_CAPACITY,
     CONF_DRIVERS,
@@ -26,7 +25,7 @@ from .const import (
     CONF_LEGACY_STORAGE,
     CONF_NAME,
     CONF_ODOMETER,
-    DEFAULT_AGGREGATE_DAYS,
+    CONF_SUMMARIZE,
     DEFAULT_IDLE_MINUTES,
     DOMAIN,
     FALLBACK_NAME,
@@ -35,6 +34,7 @@ from .const import (
     SIGNAL_UPDATED,
     STORAGE_KEY_PREFIX,
     STORAGE_VERSION,
+    SUMMARIZE_MONTHLY,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -276,12 +276,9 @@ class CarTracker:
         return list(self.cfg.get(CONF_DRIVERS) or [])
 
     @property
-    def aggregate_days(self) -> int:
-        """Days after which trips are summarized; 0 means never."""
-        days = _to_float(self.cfg.get(CONF_AGGREGATE_DAYS))
-        if days is None:
-            return DEFAULT_AGGREGATE_DAYS
-        return max(0, int(days))
+    def summarize_monthly(self) -> bool:
+        """Whether completed months are summarized (default: off)."""
+        return self.cfg.get(CONF_SUMMARIZE) == SUMMARIZE_MONTHLY
 
     @property
     def _issue_id(self) -> str:
@@ -590,10 +587,11 @@ class CarTracker:
 
     @callback
     def aggregate_old_trips(self, *, save: bool = True) -> bool:
-        """Summarize trips older than aggregate_days per month and driver set.
+        """Summarize the trips of completed months per month and driver set.
 
-        Each group of trips that ended before the cutoff, started in the same
-        calendar month (local time) and has the same configured drivers goes
+        Runs only when the summarize option is "monthly". Each group of trips
+        that started in the same completed calendar month (local time; the
+        current month is left alone) and has the same configured drivers goes
         into one summary entry, which keeps only the month, the drivers, the
         distance, the trip count and the energy. Start and end times, odometer
         and SoC values of the single trips are dropped: this saves storage and
@@ -604,13 +602,12 @@ class CarTracker:
 
         Returns True if trips were summarized.
         """
-        days = self.aggregate_days
-        if not days:
+        if not self.summarize_monthly:
             self.pending_unassigned = 0
             ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
             return False
 
-        cutoff = dt_util.utcnow() - timedelta(days=days)
+        current_period = dt_util.as_local(dt_util.utcnow()).strftime("%Y-%m")
         configured = set(self.drivers)
         keep: list[dict] = []
         groups: dict[tuple[str, tuple[str, ...]], list[dict]] = {}
@@ -619,9 +616,9 @@ class CarTracker:
             if trip.get("summary"):
                 keep.append(trip)
                 continue
-            ended = _parse_time(trip.get("end") or trip.get("start"))
             period = _local_period(trip.get("start"))
-            if ended is None or period is None or ended > cutoff:
+            # "YYYY-MM" strings sort chronologically.
+            if period is None or period >= current_period:
                 keep.append(trip)
                 continue
             drivers = tuple(sorted(d for d in dict.fromkeys(trip.get("drivers") or []) if d in configured))
@@ -673,8 +670,8 @@ class CarTracker:
             keep.sort(key=lambda t: t.get("start") or "")
             self.trips = keep
             _LOGGER.info(
-                "%s: summarized %s trips older than %s days into monthly entries",
-                self.name, sum(len(t) for t in groups.values()), days,
+                "%s: summarized %s trips of completed months into monthly entries",
+                self.name, sum(len(t) for t in groups.values()),
             )
 
         self.pending_unassigned = unassigned
@@ -687,7 +684,7 @@ class CarTracker:
                 severity=ir.IssueSeverity.WARNING,
                 translation_key=ISSUE_UNASSIGNED,
                 translation_placeholders={
-                    "car": self.name, "count": str(unassigned), "days": str(days),
+                    "car": self.name, "count": str(unassigned),
                 },
             )
         else:
@@ -772,7 +769,7 @@ class CarTracker:
             "has_battery": bool(self.battery_entity and self.capacity),
             "capacity": self.capacity,
             "open_trip": self.open_trip,
-            "aggregate_days": self.aggregate_days,
+            "summarize_monthly": self.summarize_monthly,
             "pending_unassigned": self.pending_unassigned,
             "trips": [self.trip_view(t) for t in reversed(self.trips)],
             "totals": self.totals(),

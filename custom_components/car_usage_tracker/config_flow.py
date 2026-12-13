@@ -10,16 +10,18 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
-    CONF_AGGREGATE_DAYS,
     CONF_BATTERY,
     CONF_CAPACITY,
     CONF_DRIVERS,
     CONF_IDLE_MINUTES,
     CONF_NAME,
     CONF_ODOMETER,
-    DEFAULT_AGGREGATE_DAYS,
+    CONF_SUMMARIZE,
     DEFAULT_IDLE_MINUTES,
+    DEFAULT_SUMMARIZE,
     DOMAIN,
+    SUMMARIZE_MONTHLY,
+    SUMMARIZE_OFF,
 )
 
 
@@ -83,12 +85,13 @@ def _schema(cur: dict) -> vol.Schema:
                 selector.TextSelectorConfig(multiple=True)
             ),
             vol.Required(
-                CONF_AGGREGATE_DAYS,
-                default=cur.get(CONF_AGGREGATE_DAYS, DEFAULT_AGGREGATE_DAYS),
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=0, max=365, step=1, unit_of_measurement="d",
-                    mode=selector.NumberSelectorMode.BOX,
+                CONF_SUMMARIZE,
+                default=cur.get(CONF_SUMMARIZE, DEFAULT_SUMMARIZE),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[SUMMARIZE_OFF, SUMMARIZE_MONTHLY],
+                    translation_key=CONF_SUMMARIZE,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),
         }

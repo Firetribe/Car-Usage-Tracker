@@ -2,7 +2,7 @@
 
 DOMAIN = "car_usage_tracker"
 # Keep in sync with manifest.json. Also used as cache buster for the panel JS.
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 CONF_NAME = "name"
 CONF_ODOMETER = "odometer_entity"
@@ -12,12 +12,14 @@ CONF_IDLE_MINUTES = "idle_minutes"
 CONF_DRIVERS = "drivers"
 CONF_LEGACY_STORAGE = "legacy_storage"
 CONF_TRIP_IDS = "trip_ids"
-CONF_AGGREGATE_DAYS = "aggregate_days"
+CONF_SUMMARIZE = "summarize"
 
 DEFAULT_IDLE_MINUTES = 10
-# Trips older than this many days are summarized per month and driver set.
-# 0 turns summarizing off.
-DEFAULT_AGGREGATE_DAYS = 3
+# Summarizing trips per month and driver set: off, or monthly, which
+# summarizes every completed month (the current month stays as single trips).
+SUMMARIZE_OFF = "off"
+SUMMARIZE_MONTHLY = "monthly"
+DEFAULT_SUMMARIZE = SUMMARIZE_OFF
 FALLBACK_NAME = "Car"
 
 # Storage schema version. 0.4.1 keeps trips even when new fields are missing

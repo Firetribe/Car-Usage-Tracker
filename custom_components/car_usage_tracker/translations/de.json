@@ -11,10 +11,10 @@
           "battery_capacity": "Nutzbare Akkukapazität (kWh)",
           "idle_minutes": "Anzahl Minuten ohne Kilometerstandsänderung, nach der eine Fahrt beendet wird",
           "drivers": "Fahrer*innen",
-          "aggregate_days": "Fahrten zusammenfassen nach (Tagen, 0 = nie)"
+          "summarize": "Fahrten zusammenfassen"
         },
         "data_description": {
-          "aggregate_days": "Ältere Fahrten werden pro Monat und Fahrer*in zu einem Eintrag zusammengefasst: Start- und Endzeiten, Kilometer- und Akkustände der einzelnen Fahrten werden dabei endgültig gelöscht. Bei 0 bleiben alle Fahrten erhalten."
+          "summarize": "Monatlich: Zu Beginn jedes Monats werden die Fahrten des Vormonats (und älterer Monate) pro Fahrer*in zu einem Eintrag zusammengefasst. Start- und Endzeiten, Kilometer- und Akkustände der einzelnen Fahrten werden dabei endgültig gelöscht. Der laufende Monat behält immer seine einzelnen Fahrten."
         }
       }
     },
@@ -37,10 +37,10 @@
           "battery_capacity": "Nutzbare Akkukapazität (kWh)",
           "idle_minutes": "Anzahl Minuten ohne Kilometerstandsänderung, nach der eine Fahrt beendet wird",
           "drivers": "Fahrer*innen",
-          "aggregate_days": "Fahrten zusammenfassen nach (Tagen, 0 = nie)"
+          "summarize": "Fahrten zusammenfassen"
         },
         "data_description": {
-          "aggregate_days": "Ältere Fahrten werden pro Monat und Fahrer*in zu einem Eintrag zusammengefasst: Start- und Endzeiten, Kilometer- und Akkustände der einzelnen Fahrten werden dabei endgültig gelöscht. Bei 0 bleiben alle Fahrten erhalten."
+          "summarize": "Monatlich: Zu Beginn jedes Monats werden die Fahrten des Vormonats (und älterer Monate) pro Fahrer*in zu einem Eintrag zusammengefasst. Start- und Endzeiten, Kilometer- und Akkustände der einzelnen Fahrten werden dabei endgültig gelöscht. Der laufende Monat behält immer seine einzelnen Fahrten."
         }
       }
     },
@@ -52,7 +52,15 @@
   "issues": {
     "unassigned_trips": {
       "title": "{car}: {count} nicht zugeordnete Fahrten können nicht zusammengefasst werden",
-      "description": "{count} Fahrten von {car} sind älter als {days} Tage, aber keiner Person zugeordnet. Sie können deshalb nicht zusammengefasst werden und behalten ihre genauen Zeiten. Ordne im Fahrzeugnutzung-Panel eine Person zu (oder lösche die Fahrten); sie werden dann sofort zusammengefasst und diese Meldung verschwindet."
+      "description": "{count} Fahrten von {car} aus vergangenen Monaten sind keiner Person zugeordnet. Sie können deshalb nicht zusammengefasst werden und behalten ihre genauen Zeiten. Ordne im Fahrzeugnutzung-Panel eine Person zu (oder lösche die Fahrten); sie werden dann sofort zusammengefasst und diese Meldung verschwindet."
+    }
+  },
+  "selector": {
+    "summarize": {
+      "options": {
+        "off": "Nicht zusammenfassen",
+        "monthly": "Monatlich (Vormonat)"
+      }
     }
   }
 }

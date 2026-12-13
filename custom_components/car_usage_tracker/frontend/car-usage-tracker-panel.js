@@ -1,4 +1,4 @@
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 console.info(`%c CAR-USAGE-TRACKER-PANEL %c v${VERSION} `, "background:#039be5;color:#fff", "");
 const STRINGS = {
   en: {
@@ -14,7 +14,7 @@ const STRINGS = {
     selectAll: "Select all", selectedCount: "{count} selected",
     actionFailed: "Action failed: {error}", adminOnly: "Only administrators can change trips.",
     summaryTrips: "{count} trips, summarized",
-    pendingUnassigned: "{count} trips are older than {days} days but have no driver, so they cannot be summarized. Assign a driver or delete them.",
+    pendingUnassigned: "{count} trips from previous months have no driver, so they cannot be summarized. Assign a driver or delete them.",
   },
   de: {
     title: "Fahrzeugnutzung", noCars: "Keine Fahrzeuge konfiguriert. Hinzuf\u00fcgen unter Einstellungen \u2192 Ger\u00e4te & Dienste \u2192 Car Usage Tracker.",
@@ -29,7 +29,7 @@ const STRINGS = {
     selectAll: "Alle ausw\u00e4hlen", selectedCount: "{count} ausgew\u00e4hlt",
     actionFailed: "Aktion fehlgeschlagen: {error}", adminOnly: "Nur Administrator*innen k\u00f6nnen Fahrten \u00e4ndern.",
     summaryTrips: "{count} Fahrten, zusammengefasst",
-    pendingUnassigned: "{count} Fahrten sind \u00e4lter als {days} Tage, aber keiner Person zugeordnet, und k\u00f6nnen deshalb nicht zusammengefasst werden. Bitte zuordnen oder l\u00f6schen.",
+    pendingUnassigned: "{count} Fahrten aus vergangenen Monaten sind keiner Person zugeordnet und k\u00f6nnen deshalb nicht zusammengefasst werden. Bitte zuordnen oder l\u00f6schen.",
   },
 };
 
@@ -296,7 +296,7 @@ class CarUsageTrackerPanel extends HTMLElement {
     const monthControl = this._monthControls(allTrips), rangeControls = this._timeframe === "custom" ? `<label>${this._t("from")}<input type="date" class="from-filter" value="${this._esc(this._from)}"></label><label>${this._t("to")}<input type="date" class="to-filter" value="${this._esc(this._to)}"></label>` : "";
     const filter = `<div class="filters"><label>${this._t("timeframe")}<select class="timeframe"><option value="recent" ${this._timeframe === "recent" ? "selected" : ""}>${this._t("last10")}</option><option value="all" ${this._timeframe === "all" ? "selected" : ""}>${this._t("allTrips")}</option><option value="month" ${this._timeframe === "month" ? "selected" : ""}>${this._t("month")}</option><option value="custom" ${this._timeframe === "custom" ? "selected" : ""}>${this._t("customRange")}</option></select></label>${monthControl}${rangeControls}</div>`;
     const selectAllLabel = this._t("selectAll");
-    content.innerHTML = `${this._style()}<div class="wrap"><div class="tabs">${tabs}</div>${filter}${open}${car.pending_unassigned ? `<div class="pending">${this._t("pendingUnassigned", { count: car.pending_unassigned, days: car.aggregate_days })}</div>` : ""}${admin ? "" : `<p class="hint">${this._t("adminOnly")}</p>`}${mergeBar}<div class="cards"><div class="card total"><div class="label">${this._t("total")}</div><div class="big">${this._num(totals.total_km)} ${this._t("km")}</div>${totalExtra}</div>${driverCards}<div class="card ${totals.unassigned_km > 0 ? "warn" : ""}"><div class="label">${this._t("unassigned")}</div><div class="big">${this._num(totals.unassigned_km)} ${this._t("km")}</div></div></div><h2>${this._t("trips")}</h2><div class="table-wrap"><table><thead><tr><th class="select-cell">${admin ? `<input type="checkbox" class="select-all" ${selectable.length && selectable.every((t) => sel.has(t.id)) ? "checked" : ""} title="${selectAllLabel}">` : ""}</th><th>${this._t("start")}</th><th>${this._t("distance")}</th>${car.has_battery ? `<th>${this._t("energy")}</th>` : ""}<th>${this._t("drivers")}</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="${car.has_battery ? 6 : 5}">${allTrips.length ? this._t("noMatchingTrips") : this._t("noTrips")}</td></tr>`}</tbody></table></div></div>`;
+    content.innerHTML = `${this._style()}<div class="wrap"><div class="tabs">${tabs}</div>${filter}${open}${car.pending_unassigned ? `<div class="pending">${this._t("pendingUnassigned", { count: car.pending_unassigned })}</div>` : ""}${admin ? "" : `<p class="hint">${this._t("adminOnly")}</p>`}${mergeBar}<div class="cards"><div class="card total"><div class="label">${this._t("total")}</div><div class="big">${this._num(totals.total_km)} ${this._t("km")}</div>${totalExtra}</div>${driverCards}<div class="card ${totals.unassigned_km > 0 ? "warn" : ""}"><div class="label">${this._t("unassigned")}</div><div class="big">${this._num(totals.unassigned_km)} ${this._t("km")}</div></div></div><h2>${this._t("trips")}</h2><div class="table-wrap"><table><thead><tr><th class="select-cell">${admin ? `<input type="checkbox" class="select-all" ${selectable.length && selectable.every((t) => sel.has(t.id)) ? "checked" : ""} title="${selectAllLabel}">` : ""}</th><th>${this._t("start")}</th><th>${this._t("distance")}</th>${car.has_battery ? `<th>${this._t("energy")}</th>` : ""}<th>${this._t("drivers")}</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="${car.has_battery ? 6 : 5}">${allTrips.length ? this._t("noMatchingTrips") : this._t("noTrips")}</td></tr>`}</tbody></table></div></div>`;
     content.querySelector(".timeframe").addEventListener("change", (e) => { this._timeframe = e.target.value; this._render(); });
     const monthSel = content.querySelector(".month-select"), yearSel = content.querySelector(".year-select");
     const updateMonth = () => { this._month = `${yearSel.value}-${monthSel.value}`; this._render(); };

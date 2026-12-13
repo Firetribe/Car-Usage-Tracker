@@ -11,10 +11,10 @@
           "battery_capacity": "Usable battery capacity (kWh)",
           "idle_minutes": "Minutes without odometer change before a trip ends",
           "drivers": "Drivers",
-          "aggregate_days": "Summarize trips older than (days, 0 = never)"
+          "summarize": "Summarize trips"
         },
         "data_description": {
-          "aggregate_days": "Trips older than this are merged per month and driver into one entry: start/end times, odometer and battery readings of the single trips are deleted for good. 0 keeps every trip."
+          "summarize": "Monthly: at the start of each month, the trips of the previous (and any older) month are merged per driver into one entry. Start/end times, odometer and battery readings of the single trips are deleted for good. The current month always keeps its single trips."
         }
       }
     },
@@ -37,10 +37,10 @@
           "battery_capacity": "Usable battery capacity (kWh)",
           "idle_minutes": "Minutes without odometer change before a trip ends",
           "drivers": "Drivers",
-          "aggregate_days": "Summarize trips older than (days, 0 = never)"
+          "summarize": "Summarize trips"
         },
         "data_description": {
-          "aggregate_days": "Trips older than this are merged per month and driver into one entry: start/end times, odometer and battery readings of the single trips are deleted for good. 0 keeps every trip."
+          "summarize": "Monthly: at the start of each month, the trips of the previous (and any older) month are merged per driver into one entry. Start/end times, odometer and battery readings of the single trips are deleted for good. The current month always keeps its single trips."
         }
       }
     },
@@ -52,7 +52,15 @@
   "issues": {
     "unassigned_trips": {
       "title": "{car}: {count} unassigned trips cannot be summarized",
-      "description": "{count} trips of {car} are older than {days} days but have no driver, so they cannot be summarized and keep their exact times. Assign a driver (or delete them) in the Car Usage panel; they are summarized right away and this notice disappears."
+      "description": "{count} trips of {car} from previous months have no driver, so they cannot be summarized and keep their exact times. Assign a driver (or delete them) in the Car Usage panel; they are summarized right away and this notice disappears."
+    }
+  },
+  "selector": {
+    "summarize": {
+      "options": {
+        "off": "Do not summarize",
+        "monthly": "Monthly (previous month)"
+      }
     }
   }
 }
