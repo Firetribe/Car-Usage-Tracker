@@ -2,7 +2,7 @@
 
 DOMAIN = "car_usage_tracker"
 # Keep in sync with manifest.json. Also used as cache buster for the panel JS.
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 
 CONF_NAME = "name"
 CONF_ODOMETER = "odometer_entity"
@@ -12,7 +12,9 @@ CONF_IDLE_MINUTES = "idle_minutes"
 CONF_DRIVERS = "drivers"
 CONF_LEGACY_STORAGE = "legacy_storage"
 CONF_TRIP_IDS = "trip_ids"
-CONF_SUMMARIZE = "summarize"
+CONF_SUMMARIZE = "summarize_trips"
+# Key used by 1.3.0/1.3.1; still read until the options are saved again.
+CONF_SUMMARIZE_LEGACY = "summarize"
 
 DEFAULT_IDLE_MINUTES = 10
 # Summarizing trips per month and driver set: off, or monthly, which

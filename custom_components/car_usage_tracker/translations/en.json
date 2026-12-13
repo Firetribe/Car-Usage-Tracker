@@ -11,10 +11,10 @@
           "battery_capacity": "Usable battery capacity (kWh)",
           "idle_minutes": "Minutes without odometer change before a trip ends",
           "drivers": "Drivers",
-          "summarize": "Summarize trips"
+          "summarize_trips": "Summarize trips per month"
         },
         "data_description": {
-          "summarize": "Monthly: at the start of each month, the trips of the previous (and any older) month are merged per driver into one entry. Start/end times, odometer and battery readings of the single trips are deleted for good. The current month always keeps its single trips."
+          "summarize_trips": "Monthly: at the start of each month, the trips of the previous month (and of older months) are merged into one entry per driver. Start and end times, odometer and battery readings of the single trips are deleted for good. The current month always keeps its single trips. Off: every trip is kept as it is."
         }
       }
     },
@@ -37,10 +37,10 @@
           "battery_capacity": "Usable battery capacity (kWh)",
           "idle_minutes": "Minutes without odometer change before a trip ends",
           "drivers": "Drivers",
-          "summarize": "Summarize trips"
+          "summarize_trips": "Summarize trips per month"
         },
         "data_description": {
-          "summarize": "Monthly: at the start of each month, the trips of the previous (and any older) month are merged per driver into one entry. Start/end times, odometer and battery readings of the single trips are deleted for good. The current month always keeps its single trips."
+          "summarize_trips": "Monthly: at the start of each month, the trips of the previous month (and of older months) are merged into one entry per driver. Start and end times, odometer and battery readings of the single trips are deleted for good. The current month always keeps its single trips. Off: every trip is kept as it is."
         }
       }
     },
@@ -56,10 +56,10 @@
     }
   },
   "selector": {
-    "summarize": {
+    "summarize_trips": {
       "options": {
-        "off": "Do not summarize",
-        "monthly": "Monthly (previous month)"
+        "off": "Off – keep every single trip",
+        "monthly": "Monthly – summarize the previous month"
       }
     }
   }

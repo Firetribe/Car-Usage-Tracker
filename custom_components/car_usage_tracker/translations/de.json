@@ -11,10 +11,10 @@
           "battery_capacity": "Nutzbare Akkukapazität (kWh)",
           "idle_minutes": "Anzahl Minuten ohne Kilometerstandsänderung, nach der eine Fahrt beendet wird",
           "drivers": "Fahrer*innen",
-          "summarize": "Fahrten zusammenfassen"
+          "summarize_trips": "Fahrten monatlich zusammenfassen"
         },
         "data_description": {
-          "summarize": "Monatlich: Zu Beginn jedes Monats werden die Fahrten des Vormonats (und älterer Monate) pro Fahrer*in zu einem Eintrag zusammengefasst. Start- und Endzeiten, Kilometer- und Akkustände der einzelnen Fahrten werden dabei endgültig gelöscht. Der laufende Monat behält immer seine einzelnen Fahrten."
+          "summarize_trips": "Monatlich: Zu Beginn jedes Monats werden die Fahrten des Vormonats (und älterer Monate) pro Fahrer*in zu einem Eintrag zusammengefasst. Start- und Endzeiten, Kilometer- und Akkustände der einzelnen Fahrten werden dabei endgültig gelöscht. Der laufende Monat behält immer seine einzelnen Fahrten. Aus: Alle Fahrten bleiben unverändert erhalten."
         }
       }
     },
@@ -37,10 +37,10 @@
           "battery_capacity": "Nutzbare Akkukapazität (kWh)",
           "idle_minutes": "Anzahl Minuten ohne Kilometerstandsänderung, nach der eine Fahrt beendet wird",
           "drivers": "Fahrer*innen",
-          "summarize": "Fahrten zusammenfassen"
+          "summarize_trips": "Fahrten monatlich zusammenfassen"
         },
         "data_description": {
-          "summarize": "Monatlich: Zu Beginn jedes Monats werden die Fahrten des Vormonats (und älterer Monate) pro Fahrer*in zu einem Eintrag zusammengefasst. Start- und Endzeiten, Kilometer- und Akkustände der einzelnen Fahrten werden dabei endgültig gelöscht. Der laufende Monat behält immer seine einzelnen Fahrten."
+          "summarize_trips": "Monatlich: Zu Beginn jedes Monats werden die Fahrten des Vormonats (und älterer Monate) pro Fahrer*in zu einem Eintrag zusammengefasst. Start- und Endzeiten, Kilometer- und Akkustände der einzelnen Fahrten werden dabei endgültig gelöscht. Der laufende Monat behält immer seine einzelnen Fahrten. Aus: Alle Fahrten bleiben unverändert erhalten."
         }
       }
     },
@@ -56,10 +56,10 @@
     }
   },
   "selector": {
-    "summarize": {
+    "summarize_trips": {
       "options": {
-        "off": "Nicht zusammenfassen",
-        "monthly": "Monatlich (Vormonat)"
+        "off": "Aus – alle Fahrten einzeln behalten",
+        "monthly": "Monatlich – Vormonat zusammenfassen"
       }
     }
   }

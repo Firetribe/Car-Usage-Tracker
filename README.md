@@ -4,7 +4,7 @@ A Home Assistant custom integration that automatically records driving
 trips from an odometer entity (and optional battery / SoC entity) and
 breaks them down by driver.
 
-This README covers version **1.3.1**.
+This README covers version **1.3.2**.
 
 ## Installation
 
@@ -38,14 +38,14 @@ The following options are available (one config entry per car):
 | Battery capacity | Optional usable battery capacity (kWh), used to calculate energy and consumption |
 | Idle minutes | Minutes without odometer change before a trip is closed automatically (default: 10) |
 | Drivers | List of drivers that trips can be assigned to |
-| Summarize trips | *Do not summarize* (default) or *Monthly (previous month)*: merge the trips of each completed month per driver, see below |
+| Summarize trips per month | *Off – keep every single trip* (default) or *Monthly – summarize the previous month*: merge the trips of each completed month per driver, see below |
 
 After setup, a **Car Usage** panel appears in the sidebar.
 
 ## Summarizing old trips
 
-Summarizing is **off by default**. Set **Summarize trips** to
-*Monthly (previous month)* in the car's options to save storage, keep the
+Summarizing is **off by default**. Set **Summarize trips per month** to
+*Monthly – summarize the previous month* in the car's options to save storage, keep the
 trip list short and protect the drivers' privacy:
 
 - At the start of each month, the trips of the **previous month** (and of
@@ -76,8 +76,16 @@ summarized"*) and the panel shows a warning above the trip list. Assign a
 driver or delete those trips: they are summarized immediately and the
 notice disappears.
 
-Switching back to *Do not summarize* stops further summarizing; existing
+Switching back to *Off* stops further summarizing; existing
 summaries stay as they are.
+
+## What's new in 1.3.2
+
+- **Clearer option labels:** the option is now called *Summarize trips per
+  month* (German: *Fahrten monatlich zusammenfassen*), with the choices
+  *Off – keep every single trip* and *Monthly – summarize the previous month*.
+  The setting is stored under a new key; a value saved with 1.3.0/1.3.1 is
+  still used until the options are saved again.
 
 ## What's new in 1.3.1
 
@@ -91,7 +99,7 @@ summaries stay as they are.
   trips* either leaves all trips alone (default) or summarizes each
   completed month at the start of the next one. The 1.2.0 option
   *Summarize trips older than (days)* is gone: after updating, cars do
-  not summarize until *Monthly (previous month)* is selected. Summaries
+  not summarize until *Monthly* is selected. Summaries
   created by 1.2.0 are kept.
 
 ## What's new in 1.2.0

@@ -17,6 +17,7 @@ from .const import (
     CONF_NAME,
     CONF_ODOMETER,
     CONF_SUMMARIZE,
+    CONF_SUMMARIZE_LEGACY,
     DEFAULT_IDLE_MINUTES,
     DEFAULT_SUMMARIZE,
     DOMAIN,
@@ -86,7 +87,7 @@ def _schema(cur: dict) -> vol.Schema:
             ),
             vol.Required(
                 CONF_SUMMARIZE,
-                default=cur.get(CONF_SUMMARIZE, DEFAULT_SUMMARIZE),
+                default=cur.get(CONF_SUMMARIZE, cur.get(CONF_SUMMARIZE_LEGACY, DEFAULT_SUMMARIZE)),
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=[SUMMARIZE_OFF, SUMMARIZE_MONTHLY],

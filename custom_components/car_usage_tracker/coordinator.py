@@ -26,6 +26,7 @@ from .const import (
     CONF_NAME,
     CONF_ODOMETER,
     CONF_SUMMARIZE,
+    CONF_SUMMARIZE_LEGACY,
     DEFAULT_IDLE_MINUTES,
     DOMAIN,
     FALLBACK_NAME,
@@ -278,7 +279,9 @@ class CarTracker:
     @property
     def summarize_monthly(self) -> bool:
         """Whether completed months are summarized (default: off)."""
-        return self.cfg.get(CONF_SUMMARIZE) == SUMMARIZE_MONTHLY
+        cfg = self.cfg
+        value = cfg.get(CONF_SUMMARIZE, cfg.get(CONF_SUMMARIZE_LEGACY))
+        return value == SUMMARIZE_MONTHLY
 
     @property
     def _issue_id(self) -> str:
