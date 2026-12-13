@@ -4,7 +4,7 @@ A Home Assistant custom integration that automatically records driving
 trips from an odometer entity (and optional battery / SoC entity) and
 breaks them down by driver.
 
-This README covers version **1.3.0**.
+This README covers version **1.3.1**.
 
 ## Installation
 
@@ -78,6 +78,11 @@ notice disappears.
 
 Switching back to *Do not summarize* stops further summarizing; existing
 summaries stay as they are.
+
+## What's new in 1.3.1
+
+- **New icon:** a car surrounded by a ring split into driver shares. The
+  previous icon files were broken and only showed two lines.
 
 ## What's new in 1.3.0
 

@@ -2,7 +2,7 @@
 
 DOMAIN = "car_usage_tracker"
 # Keep in sync with manifest.json. Also used as cache buster for the panel JS.
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 CONF_NAME = "name"
 CONF_ODOMETER = "odometer_entity"
