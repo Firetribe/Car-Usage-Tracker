@@ -4,7 +4,7 @@ A Home Assistant custom integration that automatically records driving
 trips from an odometer entity (and optional battery / SoC entity) and
 breaks them down by driver.
 
-This README covers version **1.1.1**.
+This README covers version **1.2.0**.
 
 ## Installation
 
@@ -38,8 +38,49 @@ The following options are available (one config entry per car):
 | Battery capacity | Optional usable battery capacity (kWh), used to calculate energy and consumption |
 | Idle minutes | Minutes without odometer change before a trip is closed automatically (default: 10) |
 | Drivers | List of drivers that trips can be assigned to |
+| Summarize trips older than | Days after which assigned trips are summarized per month and driver (default: 3, `0` = never), see below |
 
 After setup, a **Car Usage** panel appears in the sidebar.
+
+## Summarizing old trips
+
+To save storage, keep the trip list short and protect the drivers'
+privacy, trips that ended more than the configured number of days ago
+(default: **3**) are summarized automatically:
+
+- Trips are grouped by **calendar month** (local time, by start) and by
+  the **exact set of assigned drivers**. Each group becomes one entry per
+  month, e.g. *December 2026 – 12 trips, summarized* for Andreas, and a
+  separate one for trips Andreas and Nathalie drove together.
+- A summary keeps only the month, the drivers, the total distance, the
+  number of trips and the energy used. Start and end times, odometer and
+  battery readings of the single trips are **deleted for good**; this
+  cannot be undone.
+- Totals and per-driver kilometres, energy and consumption stay exactly
+  the same, so the sensors do not change.
+- Summarizing runs on startup, once per hour and right after a driver is
+  assigned to an old trip. Trips of the current month that become old
+  enough are added to that month's summary.
+- In the panel a summary is listed under the first day of its month. It
+  can be deleted and its drivers can be changed, but it cannot be merged
+  with other trips. The *Month* filter works as before; a *custom range*
+  only matches a summary if it includes the first day of its month.
+
+**Unassigned trips are not summarized.** If trips older than the limit
+have no driver, Home Assistant shows a repair issue under
+**Settings → System → Repairs** (*"N unassigned trips cannot be
+summarized"*) and the panel shows a warning above the trip list. Assign a
+driver or delete those trips: they are summarized immediately and the
+notice disappears.
+
+Set the option to `0` to keep every trip unchanged.
+
+## What's new in 1.2.0
+
+- **Old trips are summarized** per month and driver after a configurable
+  number of days (default: 3), see [Summarizing old trips](#summarizing-old-trips).
+  Old trips without a driver are reported as a repair issue and in the
+  panel.
 
 ## What's new in 1.1.1
 

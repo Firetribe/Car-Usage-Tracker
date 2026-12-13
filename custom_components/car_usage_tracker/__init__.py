@@ -9,6 +9,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 
@@ -30,7 +31,7 @@ from .const import (
     STORAGE_VERSION,
     VERSION,
 )
-from .coordinator import CarTracker
+from .coordinator import ISSUE_UNASSIGNED, CarTracker
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.SENSOR]
@@ -121,7 +122,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Delete the trip storage when a car is removed."""
+    """Delete the trip storage and the car's repair issue when it is removed."""
+    ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_UNASSIGNED}_{entry.entry_id}")
     await Store(
         hass, STORAGE_VERSION, f"{STORAGE_KEY_PREFIX}{entry.entry_id}"
     ).async_remove()

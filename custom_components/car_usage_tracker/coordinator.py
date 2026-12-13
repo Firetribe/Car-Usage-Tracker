@@ -3,15 +3,22 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_AGGREGATE_DAYS,
     CONF_BATTERY,
     CONF_CAPACITY,
     CONF_DRIVERS,
@@ -19,7 +26,9 @@ from .const import (
     CONF_LEGACY_STORAGE,
     CONF_NAME,
     CONF_ODOMETER,
+    DEFAULT_AGGREGATE_DAYS,
     DEFAULT_IDLE_MINUTES,
+    DOMAIN,
     FALLBACK_NAME,
     LEGACY_STORAGE_KEY,
     SIGNAL_ANY,
@@ -31,6 +40,8 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 MIN_TRIP_KM = 0.1
 SAVE_DELAY = 5  # seconds; debounce disk writes
+AGGREGATE_INTERVAL = timedelta(hours=1)
+ISSUE_UNASSIGNED = "unassigned_trips"
 
 
 def _to_float(value) -> float | None:
@@ -86,6 +97,17 @@ def _normalize_trip(t: dict) -> dict | None:
     }
     if "soc_min" in t:
         trip["soc_min"] = _to_float(t.get("soc_min"))
+    if t.get("summary"):
+        # A monthly summary of several trips (see aggregate_old_trips). It has
+        # no SoC values of its own: soc_used is the sum of the trips' SoC
+        # drops in %, energy_distance the km of the trips that had one.
+        trip.update(
+            summary=True,
+            period=t.get("period"),
+            trip_count=int(_to_float(t.get("trip_count")) or 1),
+            soc_used=_to_float(t.get("soc_used")) or 0.0,
+            energy_distance=_to_float(t.get("energy_distance")) or 0.0,
+        )
     return trip
 
 
@@ -127,9 +149,55 @@ def _repair_stale_soc_starts(trips: list[dict]) -> int:
     return fixed
 
 
+def _parse_time(value) -> datetime | None:
+    if not value:
+        return None
+    parsed = dt_util.parse_datetime(str(value))
+    if parsed is None:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt_util.UTC)
+    return parsed
+
+
+def _local_period(value) -> str | None:
+    """Calendar month (local time) a trip started in, as YYYY-MM."""
+    parsed = _parse_time(value)
+    if parsed is None:
+        return None
+    return dt_util.as_local(parsed).strftime("%Y-%m")
+
+
+def _period_start(period: str) -> str:
+    """Start of a YYYY-MM month in local time, as UTC ISO string."""
+    year, month = (int(p) for p in period.split("-"))
+    local = datetime(year, month, 1, tzinfo=dt_util.DEFAULT_TIME_ZONE)
+    return dt_util.as_utc(local).isoformat()
+
+
+def _soc_drop(trip: dict) -> float | None:
+    """SoC used by a single trip in %, None if unknown or the car was charged."""
+    soc_start = trip.get("soc_start")
+    soc_end = trip.get("soc_end")
+    if soc_start is None or soc_end is None or soc_start < soc_end:
+        return None
+    return soc_start - soc_end
+
+
+def _energy_distance(trip: dict) -> float:
+    """Distance that the trip's energy estimate covers."""
+    if trip.get("summary"):
+        return trip.get("energy_distance") or 0.0
+    return trip.get("distance") or 0.0
+
+
 def _trip_energy(trip: dict, capacity: float | None) -> float | None:
     if capacity is None:
         return None
+    if trip.get("summary"):
+        if not trip.get("energy_distance"):
+            return None
+        return round((trip.get("soc_used") or 0.0) / 100.0 * capacity, 2)
     soc_start = trip.get("soc_start")
     soc_end = trip.get("soc_end")
     if soc_start is None or soc_end is None:
@@ -172,6 +240,8 @@ class CarTracker:
         self._idle_unsub = None
         self._save_now_needed = False
         self._recovered_legacy = False
+        # Old trips without a driver, which therefore cannot be summarized.
+        self.pending_unassigned = 0
 
     # ---------- configuration ----------
 
@@ -204,6 +274,18 @@ class CarTracker:
     @property
     def drivers(self) -> list[str]:
         return list(self.cfg.get(CONF_DRIVERS) or [])
+
+    @property
+    def aggregate_days(self) -> int:
+        """Days after which trips are summarized; 0 means never."""
+        days = _to_float(self.cfg.get(CONF_AGGREGATE_DAYS))
+        if days is None:
+            return DEFAULT_AGGREGATE_DAYS
+        return max(0, int(days))
+
+    @property
+    def _issue_id(self) -> str:
+        return f"{ISSUE_UNASSIGNED}_{self.entry.entry_id}"
 
     # ---------- lifecycle ----------
 
@@ -274,6 +356,12 @@ class CarTracker:
 
         if self.open_trip and self._idle_unsub is None:
             self._schedule_close()
+
+        if self.aggregate_old_trips(save=False):
+            self._save_now_needed = True
+        self._unsubs.append(
+            async_track_time_interval(self.hass, self._periodic_aggregate, AGGREGATE_INTERVAL)
+        )
 
         if self._save_now_needed:
             await self._store.async_save(self._serialize())
@@ -417,6 +505,9 @@ class CarTracker:
         # Only configured drivers, without duplicates. This also drops names
         # of drivers that have since been removed in the options.
         trip["drivers"] = [d for d in dict.fromkeys(drivers) if d in self.drivers]
+        # An old trip that just got its driver can be summarized right away,
+        # which also clears the "unassigned trips" notice.
+        self.aggregate_old_trips(save=False)
         self._save()
         self._notify()
         return True
@@ -446,7 +537,8 @@ class CarTracker:
         selected: list[dict] = []
         for tid in trip_ids:
             trip = self.get_trip(tid)
-            if trip is None:
+            if trip is None or trip.get("summary"):
+                # Summaries are maintained by aggregate_old_trips only.
                 return None
             selected.append(trip)
         selected.sort(key=lambda t: t.get("start") or "")
@@ -485,13 +577,135 @@ class CarTracker:
         self._notify()
         return merged
 
+    # ---------- summarizing old trips ----------
+
+    @callback
+    def _periodic_aggregate(self, _now=None) -> None:
+        pending_before = self.pending_unassigned
+        if self.aggregate_old_trips(save=False):
+            self._save()
+            self._notify()
+        elif self.pending_unassigned != pending_before:
+            self._notify()
+
+    @callback
+    def aggregate_old_trips(self, *, save: bool = True) -> bool:
+        """Summarize trips older than aggregate_days per month and driver set.
+
+        Each group of trips that ended before the cutoff, started in the same
+        calendar month (local time) and has the same configured drivers goes
+        into one summary entry, which keeps only the month, the drivers, the
+        distance, the trip count and the energy. Start and end times, odometer
+        and SoC values of the single trips are dropped: this saves storage and
+        keeps the drivers' movements private. A summary that already exists
+        for the month and drivers is extended. Old trips without a driver
+        cannot be summarized; they are counted in pending_unassigned and
+        reported as a repair issue until they are assigned or deleted.
+
+        Returns True if trips were summarized.
+        """
+        days = self.aggregate_days
+        if not days:
+            self.pending_unassigned = 0
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+            return False
+
+        cutoff = dt_util.utcnow() - timedelta(days=days)
+        configured = set(self.drivers)
+        keep: list[dict] = []
+        groups: dict[tuple[str, tuple[str, ...]], list[dict]] = {}
+        unassigned = 0
+        for trip in self.trips:
+            if trip.get("summary"):
+                keep.append(trip)
+                continue
+            ended = _parse_time(trip.get("end") or trip.get("start"))
+            period = _local_period(trip.get("start"))
+            if ended is None or period is None or ended > cutoff:
+                keep.append(trip)
+                continue
+            drivers = tuple(sorted(d for d in dict.fromkeys(trip.get("drivers") or []) if d in configured))
+            if not drivers:
+                unassigned += 1
+                keep.append(trip)
+                continue
+            groups.setdefault((period, drivers), []).append(trip)
+
+        for (period, drivers), trips in groups.items():
+            summary = next(
+                (
+                    t for t in keep
+                    if t.get("summary") and t.get("period") == period
+                    and tuple(sorted(t.get("drivers") or [])) == drivers
+                ),
+                None,
+            )
+            if summary is None:
+                summary = {
+                    "id": uuid.uuid4().hex,
+                    "summary": True,
+                    "period": period,
+                    "start": _period_start(period),
+                    "end": None,
+                    "start_km": None,
+                    "end_km": None,
+                    "distance": 0.0,
+                    "drivers": list(drivers),
+                    "soc_start": None,
+                    "soc_end": None,
+                    "trip_count": 0,
+                    "soc_used": 0.0,
+                    "energy_distance": 0.0,
+                }
+                keep.append(summary)
+            for trip in trips:
+                summary["distance"] = round(summary["distance"] + (trip.get("distance") or 0.0), 1)
+                summary["trip_count"] += 1
+                drop = _soc_drop(trip)
+                if drop is not None:
+                    summary["soc_used"] = round(summary["soc_used"] + drop, 2)
+                    summary["energy_distance"] = round(
+                        summary["energy_distance"] + (trip.get("distance") or 0.0), 1
+                    )
+
+        changed = bool(groups)
+        if changed:
+            keep.sort(key=lambda t: t.get("start") or "")
+            self.trips = keep
+            _LOGGER.info(
+                "%s: summarized %s trips older than %s days into monthly entries",
+                self.name, sum(len(t) for t in groups.values()), days,
+            )
+
+        self.pending_unassigned = unassigned
+        if unassigned:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                self._issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_UNASSIGNED,
+                translation_placeholders={
+                    "car": self.name, "count": str(unassigned), "days": str(days),
+                },
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+
+        if changed and save:
+            self._save()
+            self._notify()
+        return changed
+
     # ---------- calculations ----------
 
     def trip_view(self, trip: dict) -> dict:
         energy = _trip_energy(trip, self.capacity)
         consumption = None
-        if energy and trip["distance"] > 0:
-            consumption = round(energy / trip["distance"] * 100, 2)
+        energy_km = _energy_distance(trip)
+        if energy and energy_km > 0:
+            consumption = round(energy / energy_km * 100, 2)
         return {
             **trip,
             "energy_kwh": energy,
@@ -509,23 +723,25 @@ class CarTracker:
         for trip in self.trips:
             dist = trip["distance"]
             energy = _trip_energy(trip, self.capacity)
+            energy_km = _energy_distance(trip)
+            count = trip.get("trip_count", 1) if trip.get("summary") else 1
             # Ignore names that are not (or no longer) configured drivers, so
             # a removed driver can never break the totals.
             assigned = [d for d in dict.fromkeys(trip.get("drivers") or []) if d in drivers]
             total_km += dist
             if energy is not None:
                 total_kwh += energy
-                kwh_km += dist
+                kwh_km += energy_km
             if not assigned:
                 unassigned_km += dist
                 continue
             share = 1 / len(assigned)
             for d in assigned:
                 drivers[d]["km"] += dist * share
-                drivers[d]["trips"] += share
+                drivers[d]["trips"] += count * share
                 if energy is not None:
                     drivers[d]["kwh"] += energy * share
-                    drivers[d]["kwh_km"] += dist * share
+                    drivers[d]["kwh_km"] += energy_km * share
 
         def avg(kwh, km):
             return round(kwh / km * 100, 2) if km > 0 and kwh > 0 else None
@@ -556,6 +772,8 @@ class CarTracker:
             "has_battery": bool(self.battery_entity and self.capacity),
             "capacity": self.capacity,
             "open_trip": self.open_trip,
+            "aggregate_days": self.aggregate_days,
+            "pending_unassigned": self.pending_unassigned,
             "trips": [self.trip_view(t) for t in reversed(self.trips)],
             "totals": self.totals(),
         }

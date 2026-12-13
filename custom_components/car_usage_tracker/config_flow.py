@@ -10,12 +10,14 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_AGGREGATE_DAYS,
     CONF_BATTERY,
     CONF_CAPACITY,
     CONF_DRIVERS,
     CONF_IDLE_MINUTES,
     CONF_NAME,
     CONF_ODOMETER,
+    DEFAULT_AGGREGATE_DAYS,
     DEFAULT_IDLE_MINUTES,
     DOMAIN,
 )
@@ -79,6 +81,15 @@ def _schema(cur: dict) -> vol.Schema:
             ),
             vol.Required(CONF_DRIVERS, description=sv(CONF_DRIVERS)): selector.TextSelector(
                 selector.TextSelectorConfig(multiple=True)
+            ),
+            vol.Required(
+                CONF_AGGREGATE_DAYS,
+                default=cur.get(CONF_AGGREGATE_DAYS, DEFAULT_AGGREGATE_DAYS),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0, max=365, step=1, unit_of_measurement="d",
+                    mode=selector.NumberSelectorMode.BOX,
+                )
             ),
         }
     )

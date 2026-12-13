@@ -10,7 +10,11 @@
           "battery_entity": "Akkustand-Sensor (optional)",
           "battery_capacity": "Nutzbare Akkukapazität (kWh)",
           "idle_minutes": "Anzahl Minuten ohne Kilometerstandsänderung, nach der eine Fahrt beendet wird",
-          "drivers": "Fahrer*innen"
+          "drivers": "Fahrer*innen",
+          "aggregate_days": "Fahrten zusammenfassen nach (Tagen, 0 = nie)"
+        },
+        "data_description": {
+          "aggregate_days": "Ältere Fahrten werden pro Monat und Fahrer*in zu einem Eintrag zusammengefasst: Start- und Endzeiten, Kilometer- und Akkustände der einzelnen Fahrten werden dabei endgültig gelöscht. Bei 0 bleiben alle Fahrten erhalten."
         }
       }
     },
@@ -32,13 +36,23 @@
           "battery_entity": "Akkustand-Sensor (optional)",
           "battery_capacity": "Nutzbare Akkukapazität (kWh)",
           "idle_minutes": "Anzahl Minuten ohne Kilometerstandsänderung, nach der eine Fahrt beendet wird",
-          "drivers": "Fahrer*innen"
+          "drivers": "Fahrer*innen",
+          "aggregate_days": "Fahrten zusammenfassen nach (Tagen, 0 = nie)"
+        },
+        "data_description": {
+          "aggregate_days": "Ältere Fahrten werden pro Monat und Fahrer*in zu einem Eintrag zusammengefasst: Start- und Endzeiten, Kilometer- und Akkustände der einzelnen Fahrten werden dabei endgültig gelöscht. Bei 0 bleiben alle Fahrten erhalten."
         }
       }
     },
     "error": {
       "no_drivers": "Füge mindestens eine*n Fahrer*in hinzu.",
       "capacity_required": "Gib die Akkukapazität an, wenn ein Akkusensor ausgewählt ist."
+    }
+  },
+  "issues": {
+    "unassigned_trips": {
+      "title": "{car}: {count} nicht zugeordnete Fahrten können nicht zusammengefasst werden",
+      "description": "{count} Fahrten von {car} sind älter als {days} Tage, aber keiner Person zugeordnet. Sie können deshalb nicht zusammengefasst werden und behalten ihre genauen Zeiten. Ordne im Fahrzeugnutzung-Panel eine Person zu (oder lösche die Fahrten); sie werden dann sofort zusammengefasst und diese Meldung verschwindet."
     }
   }
 }
