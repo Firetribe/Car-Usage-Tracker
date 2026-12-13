@@ -1,1 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><g fill="none" stroke="#1f8a70" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"><path d="M35 190c28-18 42-43 49-78 8-39 32-61 66-61 31 0 53 18 70 48"/><path d="M38 190h180"/><path d="M72 171h112l-12-43H88z" fill="#e7f7f2"/><circle cx="98" cy="176" r="13" fill="#fff"/><circle cx="158" cy="176" r="13" fill="#fff"/><path d="M116 86h25M158 86h16"/><path d="M207 42v30M192 57h30"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="22 22 212 212">
+  <title>Car Usage Tracker</title>
+  <!-- Ring split into driver shares (circumference 2*pi*92 = 578) -->
+  <g fill="none" stroke-width="28" transform="rotate(-90 128 128)">
+    <circle cx="128" cy="128" r="92" stroke="#3b82f6" stroke-dasharray="254 324"/>
+    <circle cx="128" cy="128" r="92" stroke="#f0715a" stroke-dasharray="185 393" stroke-dashoffset="-260"/>
+    <circle cx="128" cy="128" r="92" stroke="#f2a516" stroke-dasharray="121 457" stroke-dashoffset="-451"/>
+  </g>
+  <circle cx="128" cy="128" r="70" fill="#1f8a70"/>
+  <!-- Car, front view, scaled up around its centre -->
+  <g transform="translate(128 131) scale(1.25) translate(-128 -131)">
+  <path d="M98 126 L108 100 Q110 94 117 94 L139 94 Q146 94 148 100 L158 126 Z" fill="#ffffff"/>
+  <path d="M106 124 L113 104 Q114 101 118 101 L138 101 Q142 101 143 104 L150 124 Z" fill="#1f8a70"/>
+  <rect x="88" y="122" width="80" height="34" rx="10" fill="#ffffff"/>
+  <circle cx="104" cy="139" r="6" fill="#ffc83d"/>
+  <circle cx="152" cy="139" r="6" fill="#ffc83d"/>
+  <rect x="94" y="154" width="16" height="14" rx="4" fill="#ffffff"/>
+  <rect x="146" y="154" width="16" height="14" rx="4" fill="#ffffff"/>
+  </g>
+</svg>
