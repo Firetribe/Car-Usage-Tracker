@@ -89,6 +89,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         dd["panel"] = True
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Keep the entry title in step with the configured name. Done before the
+    # update listener is added, so the rename does not trigger a reload.
+    if entry.title != tracker.name:
+        hass.config_entries.async_update_entry(entry, title=tracker.name)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     async_dispatcher_send(hass, SIGNAL_ANY, entry.entry_id)
     return True

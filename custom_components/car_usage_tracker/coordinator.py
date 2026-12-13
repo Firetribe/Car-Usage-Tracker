@@ -95,7 +95,7 @@ MIGRATION_SOC_CHAIN = "soc_chain_v1"
 def _repair_stale_soc_starts(trips: list[dict]) -> int:
     """Fix trips recorded before last_soc was re-based after each trip.
 
-    Builds before 1.1.0 kept last_soc at the value from before a trip, so every
+    Builds before 1.1.1 kept last_soc at the value from before a trip, so every
     following trip until the next SoC update outside a trip (normally charging)
     started from the same, too high soc_start and counted the earlier trips'
     energy again. Such a trip has the same soc_start as the trip before it; its

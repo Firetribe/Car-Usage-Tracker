@@ -115,9 +115,8 @@ class CarUsageTrackerOptionsFlow(config_entries.OptionsFlow):
                 # Keep the battery fields absent (not stale) if the user removed them
                 for key in (CONF_BATTERY, CONF_CAPACITY):
                     data.setdefault(key, None)
-                self.hass.config_entries.async_update_entry(
-                    self.config_entry, title=data[CONF_NAME]
-                )
+                # The entry title follows the name in async_setup_entry; doing
+                # it here as well would reload the entry a second time.
                 return self.async_create_entry(title="", data=data)
             current = user_input
         return self.async_show_form(

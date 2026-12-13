@@ -23,7 +23,9 @@ async def async_setup_entry(
             car, "total_km", "total_km", "km", "mdi:counter",
             lambda c: c.totals()["total_km"],
             fallback_name="Total Kilometer",
-            state_class=SensorStateClass.TOTAL_INCREASING,
+            # TOTAL, not TOTAL_INCREASING: deleting a trip lowers the value,
+            # which HA would otherwise treat as a meter reset.
+            state_class=SensorStateClass.TOTAL,
         ),
         CarSensor(
             car, "unassigned_km", "unassigned_km", "km", "mdi:map-marker-question",

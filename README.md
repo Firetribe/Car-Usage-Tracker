@@ -41,6 +41,21 @@ The following options are available (one config entry per car):
 
 After setup, a **Car Usage** panel appears in the sidebar.
 
+## What's new in 1.1.1
+
+- **Energy estimate fixed:** after a trip, the next trip started from the
+  battery level before the previous trip, so its energy was counted again
+  until the next charge. Stored trips are corrected once on the first
+  start of 1.1.1 (the number of corrected trips is logged as a warning).
+- **Total Kilometer** now uses the state class `total`, so deleting a trip
+  no longer looks like a meter reset in the long-term statistics.
+- Panel: *Select all* and merging only act on the trips the current
+  timeframe shows; non-admin users see the trips read-only; failed actions
+  show an error.
+- Saving the options reloads the car once instead of twice.
+- `assign_drivers`: the `drivers` field is optional; leaving it empty
+  clears the assignment.
+
 ## What's new in 1.1.0
 
 ### End the current trip from the panel

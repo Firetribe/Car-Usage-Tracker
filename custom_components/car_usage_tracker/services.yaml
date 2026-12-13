@@ -18,7 +18,7 @@ assign_drivers:
     drivers:
       name: Drivers
       description: Driver names separated by commas or new lines. Leave empty to clear assignments.
-      required: true
+      required: false
       selector:
         text:
           multiline: true

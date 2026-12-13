@@ -16,7 +16,8 @@ ASSIGN_DRIVERS_SCHEMA = vol.Schema(
     {
         vol.Required("entry_id"): str,
         vol.Required("trip_id"): str,
-        vol.Required("drivers"): vol.Any([str], str),
+        # Optional: leaving it out (or empty) clears the trip's drivers.
+        vol.Optional("drivers", default=[]): vol.Any([str], str),
     }
 )
 
