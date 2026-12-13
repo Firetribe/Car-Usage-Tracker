@@ -7,6 +7,7 @@ import uuid
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -29,6 +30,7 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 MIN_TRIP_KM = 0.1
+SAVE_DELAY = 5  # seconds; debounce disk writes
 
 
 def _to_float(value) -> float | None:
@@ -44,7 +46,7 @@ def _state_float(state: State | None) -> float | None:
     return _to_float(state.state)
 
 
-def _normalize_trip(t: dict) -> dict:
+def _normalize_trip(t: dict) -> dict | None:
     """Make trips from any earlier version consistent.
 
     Critical (0.4.1): never drop a trip just because a new field is missing.
@@ -53,7 +55,7 @@ def _normalize_trip(t: dict) -> dict:
     missing fields so the trip is preserved.
     """
     if not isinstance(t, dict):
-        return None  # type: ignore[return-value]
+        return None
 
     start_km = _to_float(t.get("start_km", t.get("start_odometer")))
     end_km = _to_float(t.get("end_km", t.get("end_odometer")))
@@ -254,8 +256,6 @@ class CarTracker:
         if self._recovered_legacy:
             self._save_now_needed = True
 
-        from homeassistant.helpers.event import async_track_state_change_event
-
         entities = [e for e in (self.odometer_entity, self.battery_entity) if e]
         if entities:
             self._unsubs.append(
@@ -346,7 +346,6 @@ class CarTracker:
         if self._idle_unsub:
             self._idle_unsub()
             self._idle_unsub = None
-        from homeassistant.helpers.event import async_call_later
 
         self._idle_unsub = async_call_later(
             self.hass, self.idle_seconds, self._close_trip
@@ -574,7 +573,8 @@ class CarTracker:
 
     @callback
     def _save(self) -> None:
-        self.hass.async_create_task(self._store.async_save(self._serialize()))
+        # Debounced, serialized write instead of one task per change.
+        self._store.async_delay_save(self._serialize, SAVE_DELAY)
 
     @callback
     def _notify(self) -> None:
