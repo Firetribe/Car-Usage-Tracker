@@ -1,11 +1,15 @@
-const VERSION = "1.3.2";
+const VERSION = "1.4.0";
+// Per-user panel settings, stored with Home Assistant's frontend user data.
+const PREFS_KEY = "car_usage_tracker_panel";
+const RECENT_COUNTS = [5, 10, 20, 50, 100];
+const TIMEFRAMES = ["recent", "all", "month", "custom"];
 console.info(`%c CAR-USAGE-TRACKER-PANEL %c v${VERSION} `, "background:#039be5;color:#fff", "");
 const STRINGS = {
   en: {
     title: "Car Usage", noCars: "No cars configured. Add one under Settings \u2192 Devices & services \u2192 Car Usage Tracker.",
     total: "Total", unassigned: "Unassigned", trips: "Trips", start: "Start", distance: "Distance",
     energy: "Energy (estimate)", drivers: "Drivers", noTrips: "No trips recorded yet.", tripProgress: "Trip in progress: {distance} km",
-    timeframe: "Timeframe", last10: "Last 10", allTrips: "All trips", month: "Month", year: "Year", customRange: "Custom range", from: "From", to: "To", noMatchingTrips: "No trips match this timeframe.",
+    timeframe: "Timeframe", recentTrips: "Last trips", count: "Count", allTrips: "All trips", month: "Month", year: "Year", customRange: "Custom range", from: "From", to: "To", noMatchingTrips: "No trips match this timeframe.",
     delete: "Delete", deleteConfirm: "Delete this trip?", kwh: "kWh", per100: "kWh/100 km", lessBattery: "< 1 % battery", km: "km",
     endTrip: "End trip now", endTripConfirm: "End the current trip now?",
     merge: "Merge", mergeSelected: "Merge selected", clearSelection: "Clear",
@@ -14,13 +18,14 @@ const STRINGS = {
     selectAll: "Select all", selectedCount: "{count} selected",
     actionFailed: "Action failed: {error}", adminOnly: "Only administrators can change trips.",
     summaryTrips: "{count} trips, summarized",
+    saveDefault: "Save as default view", defaultSaved: "This is your default view.",
     pendingUnassigned: "{count} trips from previous months have no driver, so they cannot be summarized. Assign a driver or delete them.",
   },
   de: {
     title: "Fahrzeugnutzung", noCars: "Keine Fahrzeuge konfiguriert. Hinzuf\u00fcgen unter Einstellungen \u2192 Ger\u00e4te & Dienste \u2192 Car Usage Tracker.",
     total: "Gesamt", unassigned: "Nicht zugeordnet", trips: "Fahrten", start: "Start", distance: "Strecke",
     energy: "Energie (Sch\u00e4tzung)", drivers: "Fahrer*innen", noTrips: "Noch keine Fahrten erfasst.", tripProgress: "Fahrt l\u00e4uft: {distance} km",
-    timeframe: "Zeitraum", last10: "Letzte 10", allTrips: "Alle Fahrten", month: "Monat", year: "Jahr", customRange: "Benutzerdefiniert", from: "Von", to: "Bis", noMatchingTrips: "Keine Fahrten in diesem Zeitraum.",
+    timeframe: "Zeitraum", recentTrips: "Letzte Fahrten", count: "Anzahl", allTrips: "Alle Fahrten", month: "Monat", year: "Jahr", customRange: "Benutzerdefiniert", from: "Von", to: "Bis", noMatchingTrips: "Keine Fahrten in diesem Zeitraum.",
     delete: "L\u00f6schen", deleteConfirm: "Diese Fahrt l\u00f6schen?", kwh: "kWh", per100: "kWh/100 km", lessBattery: "< 1 % Akku", km: "km",
     endTrip: "Fahrt beenden", endTripConfirm: "Aktuelle Fahrt jetzt beenden?",
     merge: "Zusammenf\u00fchren", mergeSelected: "Ausgew\u00e4hlte zusammenf\u00fchren", clearSelection: "Auswahl leeren",
@@ -29,6 +34,7 @@ const STRINGS = {
     selectAll: "Alle ausw\u00e4hlen", selectedCount: "{count} ausgew\u00e4hlt",
     actionFailed: "Aktion fehlgeschlagen: {error}", adminOnly: "Nur Administrator*innen k\u00f6nnen Fahrten \u00e4ndern.",
     summaryTrips: "{count} Fahrten, zusammengefasst",
+    saveDefault: "Als Standardansicht speichern", defaultSaved: "Das ist deine Standardansicht.",
     pendingUnassigned: "{count} Fahrten aus vergangenen Monaten sind keiner Person zugeordnet und k\u00f6nnen deshalb nicht zusammengefasst werden. Bitte zuordnen oder l\u00f6schen.",
   },
 };
@@ -45,6 +51,9 @@ class CarUsageTrackerPanel extends HTMLElement {
     this._language = null;
     this._narrow = false;
     this._timeframe = "recent";
+    this._recentCount = 10;
+    // The saved default view; null until loaded (then the built-in default applies).
+    this._prefs = null;
     const now = new Date();
     this._month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     this._from = "";
@@ -64,7 +73,7 @@ class CarUsageTrackerPanel extends HTMLElement {
     this._hass = hass;
     this._updateMenuButton();
     if (this._language !== lang) { this._language = lang; if (this._loaded) this._render(); }
-    if (first) { this._load(); this._subscribe(); }
+    if (first) { this._loadPrefs().then(() => { this._load(); this._subscribe(); }); }
   }
   _t(key, params = {}) {
     const lang = String(this._language || "en").split("-")[0];
@@ -91,6 +100,54 @@ class CarUsageTrackerPanel extends HTMLElement {
       this._loaded = true;
       this._render();
     } catch (e) { console.error("Car Usage Tracker: load failed", e); }
+  }
+
+  // Default view: Home Assistant user data (follows the user to every device),
+  // with localStorage as fallback if the frontend user-data API is unavailable.
+  _normalizePrefs(value) {
+    if (!value || typeof value !== "object") return null;
+    const timeframe = TIMEFRAMES.includes(value.timeframe) ? value.timeframe : "recent";
+    const count = RECENT_COUNTS.includes(Number(value.recent_count)) ? Number(value.recent_count) : 10;
+    const day = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : "";
+    return { timeframe, recent_count: count, from: day(value.from), to: day(value.to) };
+  }
+  async _loadPrefs() {
+    let value = null;
+    try {
+      const res = await this._hass.callWS({ type: "frontend/get_user_data", key: PREFS_KEY });
+      value = res && res.value;
+    } catch (e) { console.warn("Car Usage Tracker: user data unavailable, using local storage", e); }
+    if (!value) {
+      try { value = JSON.parse(window.localStorage.getItem(PREFS_KEY) || "null"); } catch (e) { value = null; }
+    }
+    this._prefs = this._normalizePrefs(value);
+    if (this._prefs) this._applyPrefs(this._prefs);
+  }
+  _applyPrefs(prefs) {
+    this._timeframe = prefs.timeframe;
+    this._recentCount = prefs.recent_count;
+    // "Month" always opens on the current month; a custom range keeps its dates.
+    if (prefs.timeframe === "custom") { this._from = prefs.from; this._to = prefs.to; }
+  }
+  _currentPrefs() {
+    const custom = this._timeframe === "custom";
+    return { timeframe: this._timeframe, recent_count: this._recentCount, from: custom ? this._from : "", to: custom ? this._to : "" };
+  }
+  _isDefaultView() {
+    const saved = this._prefs || { timeframe: "recent", recent_count: 10, from: "", to: "" };
+    const cur = this._currentPrefs();
+    if (saved.timeframe !== cur.timeframe) return false;
+    if (cur.timeframe === "recent") return saved.recent_count === cur.recent_count;
+    if (cur.timeframe === "custom") return saved.from === cur.from && saved.to === cur.to;
+    return true;
+  }
+  async _saveDefault() {
+    const prefs = this._currentPrefs();
+    try { window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* storage may be blocked */ }
+    try { await this._hass.callWS({ type: "frontend/set_user_data", key: PREFS_KEY, value: prefs }); }
+    catch (e) { console.warn("Car Usage Tracker: could not store default view in user data", e); }
+    this._prefs = prefs;
+    this._render();
   }
 
   get _car() { return this._cars.find((c) => c.entry_id === this._selected); }
@@ -169,7 +226,7 @@ class CarUsageTrackerPanel extends HTMLElement {
   _num(value) { return Number(value).toLocaleString(this._language || "en", { maximumFractionDigits: 1 }); }
   _esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";"); }
   _filteredTrips(trips) {
-    if (this._timeframe === "recent") return trips.slice(0, 10);
+    if (this._timeframe === "recent") return trips.slice(0, this._recentCount);
     if (this._timeframe === "all") return trips;
     return trips.filter((t) => {
       const date = new Date(t.start);
@@ -294,10 +351,18 @@ class CarUsageTrackerPanel extends HTMLElement {
 
     const totalExtra = car.has_battery ? `<div class="sub">${this._num(totals.total_kwh)} ${this._t("kwh")}${totals.consumption != null ? ` \u00b7 ${this._num(totals.consumption)} ${this._t("per100")}` : ""}</div>` : "";
     const monthControl = this._monthControls(allTrips), rangeControls = this._timeframe === "custom" ? `<label>${this._t("from")}<input type="date" class="from-filter" value="${this._esc(this._from)}"></label><label>${this._t("to")}<input type="date" class="to-filter" value="${this._esc(this._to)}"></label>` : "";
-    const filter = `<div class="filters"><label>${this._t("timeframe")}<select class="timeframe"><option value="recent" ${this._timeframe === "recent" ? "selected" : ""}>${this._t("last10")}</option><option value="all" ${this._timeframe === "all" ? "selected" : ""}>${this._t("allTrips")}</option><option value="month" ${this._timeframe === "month" ? "selected" : ""}>${this._t("month")}</option><option value="custom" ${this._timeframe === "custom" ? "selected" : ""}>${this._t("customRange")}</option></select></label>${monthControl}${rangeControls}</div>`;
+    const countControl = this._timeframe === "recent" ? `<label>${this._t("count")}<select class="count-select">${RECENT_COUNTS.map((n) => `<option value="${n}" ${n === this._recentCount ? "selected" : ""}>${n}</option>`).join("")}</select></label>` : "";
+    const defaultControl = this._isDefaultView()
+      ? `<span class="default-note">\u2605 ${this._t("defaultSaved")}</span>`
+      : `<button class="save-default" data-save-default>\u2606 ${this._t("saveDefault")}</button>`;
+    const filter = `<div class="filters"><label>${this._t("timeframe")}<select class="timeframe"><option value="recent" ${this._timeframe === "recent" ? "selected" : ""}>${this._t("recentTrips")}</option><option value="all" ${this._timeframe === "all" ? "selected" : ""}>${this._t("allTrips")}</option><option value="month" ${this._timeframe === "month" ? "selected" : ""}>${this._t("month")}</option><option value="custom" ${this._timeframe === "custom" ? "selected" : ""}>${this._t("customRange")}</option></select></label>${countControl}${monthControl}${rangeControls}${defaultControl}</div>`;
     const selectAllLabel = this._t("selectAll");
     content.innerHTML = `${this._style()}<div class="wrap"><div class="tabs">${tabs}</div>${filter}${open}${car.pending_unassigned ? `<div class="pending">${this._t("pendingUnassigned", { count: car.pending_unassigned })}</div>` : ""}${admin ? "" : `<p class="hint">${this._t("adminOnly")}</p>`}${mergeBar}<div class="cards"><div class="card total"><div class="label">${this._t("total")}</div><div class="big">${this._num(totals.total_km)} ${this._t("km")}</div>${totalExtra}</div>${driverCards}<div class="card ${totals.unassigned_km > 0 ? "warn" : ""}"><div class="label">${this._t("unassigned")}</div><div class="big">${this._num(totals.unassigned_km)} ${this._t("km")}</div></div></div><h2>${this._t("trips")}</h2><div class="table-wrap"><table><thead><tr><th class="select-cell">${admin ? `<input type="checkbox" class="select-all" ${selectable.length && selectable.every((t) => sel.has(t.id)) ? "checked" : ""} title="${selectAllLabel}">` : ""}</th><th>${this._t("start")}</th><th>${this._t("distance")}</th>${car.has_battery ? `<th>${this._t("energy")}</th>` : ""}<th>${this._t("drivers")}</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="${car.has_battery ? 6 : 5}">${allTrips.length ? this._t("noMatchingTrips") : this._t("noTrips")}</td></tr>`}</tbody></table></div></div>`;
     content.querySelector(".timeframe").addEventListener("change", (e) => { this._timeframe = e.target.value; this._render(); });
+    const countSel = content.querySelector(".count-select");
+    if (countSel) countSel.addEventListener("change", (e) => { this._recentCount = Number(e.target.value) || 10; this._render(); });
+    const saveDefaultBtn = content.querySelector("[data-save-default]");
+    if (saveDefaultBtn) saveDefaultBtn.addEventListener("click", () => this._saveDefault());
     const monthSel = content.querySelector(".month-select"), yearSel = content.querySelector(".year-select");
     const updateMonth = () => { this._month = `${yearSel.value}-${monthSel.value}`; this._render(); };
     if (monthSel) monthSel.addEventListener("change", updateMonth);
@@ -320,7 +385,7 @@ class CarUsageTrackerPanel extends HTMLElement {
   }
 
   _style() {
-    return `<style>:host{display:block;background:var(--primary-background-color);color:var(--primary-text-color);font-family:var(--paper-font-body1_-_font-family,sans-serif)}.wrap{max-width:1000px;margin:0 auto;padding:16px}h1{margin:0 0 12px;font-weight:400}h2{margin:24px 0 8px;font-weight:400}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.tab{border:1px solid var(--divider-color);background:var(--card-background-color);color:inherit;padding:8px 16px;border-radius:18px;cursor:pointer;font-size:14px}.tab.active{background:var(--primary-color);color:var(--text-primary-color,#fff);border-color:var(--primary-color)}.filters{display:flex;align-items:end;gap:16px;flex-wrap:wrap;margin:8px 0 16px}.filters label{display:grid;gap:6px;color:var(--secondary-text-color);font-size:13px}.filters select,.filters input{min-height:36px;padding:6px 10px;font-size:14px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color);font-family:inherit;box-sizing:border-box}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.card{background:var(--card-background-color);border-radius:12px;padding:12px 16px;box-shadow:var(--ha-card-box-shadow,0 1px 3px rgba(0,0,0,.2))}.card.total{border-left:4px solid var(--primary-color)}.card.warn{border-left:4px solid var(--warning-color,#ffa600)}.label{color:var(--secondary-text-color);font-size:13px}.big{font-size:24px;margin-top:4px}.sub{color:var(--secondary-text-color);font-size:12px;margin-top:2px}.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}.open{display:flex;align-items:center;gap:12px;background:var(--card-background-color);border-left:4px solid var(--info-color,#039be5);padding:8px 12px;border-radius:8px;margin-bottom:12px}.open-label{flex:1 1 auto}.end-trip{border:1px solid var(--primary-color);background:var(--primary-color);color:var(--text-primary-color,#fff);padding:6px 12px;border-radius:14px;cursor:pointer;font-size:13px}.end-trip:hover{filter:brightness(1.1)}.merge-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--card-background-color);border:1px solid var(--primary-color);padding:8px 12px;border-radius:8px;margin-bottom:12px}.sel-count{font-weight:500}.merge-btn,.clear-btn{border:1px solid var(--divider-color);background:var(--primary-color);color:var(--text-primary-color,#fff);border-color:var(--primary-color);padding:6px 12px;border-radius:14px;cursor:pointer;font-size:13px}.clear-btn{background:transparent;color:var(--primary-text-color)}.merge-btn:hover,.clear-btn:hover{filter:brightness(1.05)}.hint{color:var(--secondary-text-color);font-size:12px}table{width:100%;min-width:640px;border-collapse:collapse;background:var(--card-background-color);border-radius:12px;overflow:hidden}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--divider-color);font-size:14px;vertical-align:middle}th{color:var(--secondary-text-color);font-weight:500}th:last-child,td:last-child{width:1%;white-space:nowrap;text-align:right}th.select-cell,td.select-cell{width:32px;text-align:center;vertical-align:middle}tbody tr:hover{background:var(--secondary-background-color, rgba(0,0,0,.04))}tr.selected td{background:var(--primary-color, #03a9f4);color:var(--text-primary-color,#fff)}tr.unassigned td:nth-child(2){border-left:4px solid var(--warning-color,#ffa600)}small{color:var(--secondary-text-color)}.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--divider-color);background:transparent;color:inherit;padding:4px 10px;border-radius:14px;cursor:pointer;font-size:13px}.pending{background:var(--card-background-color);border-left:4px solid var(--warning-color,#ffa600);padding:8px 12px;border-radius:8px;margin-bottom:12px}.chip:disabled{cursor:default;opacity:.7}.chip.on{background:var(--primary-color);color:var(--text-primary-color,#fff);border-color:var(--primary-color)}.del{background:none;border:none;color:var(--secondary-text-color);cursor:pointer;font-size:16px;padding:4px;line-height:1;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}.del:hover{color:var(--error-color,#db4437)}@media (max-width:600px){.wrap{padding:8px}.table-wrap table{font-size:13px;min-width:0}.table-wrap table thead{display:none}.table-wrap table,.table-wrap table tbody,.table-wrap table tr,.table-wrap table td{display:block;width:100%}.table-wrap table tr{margin-bottom:12px;border:1px solid var(--divider-color);border-radius:12px;padding:8px;background:var(--card-background-color)}.table-wrap table td{padding:6px 8px;border-bottom:1px solid var(--divider-color);text-align:left;display:flex;align-items:center;justify-content:space-between;gap:8px}.table-wrap table td:last-child{border-bottom:none;text-align:right;justify-content:flex-end}.table-wrap table td.actions{justify-content:flex-end}.table-wrap table td.select-cell{justify-content:flex-start}.cards{grid-template-columns:1fr 1fr}.filter-row{flex-direction:column;align-items:stretch}}
+    return `<style>:host{display:block;background:var(--primary-background-color);color:var(--primary-text-color);font-family:var(--paper-font-body1_-_font-family,sans-serif)}.wrap{max-width:1000px;margin:0 auto;padding:16px}h1{margin:0 0 12px;font-weight:400}h2{margin:24px 0 8px;font-weight:400}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.tab{border:1px solid var(--divider-color);background:var(--card-background-color);color:inherit;padding:8px 16px;border-radius:18px;cursor:pointer;font-size:14px}.tab.active{background:var(--primary-color);color:var(--text-primary-color,#fff);border-color:var(--primary-color)}.filters{display:flex;align-items:end;gap:16px;flex-wrap:wrap;margin:8px 0 16px}.filters label{display:grid;gap:6px;color:var(--secondary-text-color);font-size:13px}.save-default{align-self:end;min-height:36px;border:1px solid var(--divider-color);background:transparent;color:var(--primary-color);padding:6px 12px;border-radius:18px;cursor:pointer;font-size:13px;font-family:inherit}.save-default:hover{background:var(--secondary-background-color,rgba(0,0,0,.04))}.default-note{align-self:center;color:var(--secondary-text-color);font-size:13px;min-height:36px;display:inline-flex;align-items:center}.filters select,.filters input{min-height:36px;padding:6px 10px;font-size:14px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color);font-family:inherit;box-sizing:border-box}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.card{background:var(--card-background-color);border-radius:12px;padding:12px 16px;box-shadow:var(--ha-card-box-shadow,0 1px 3px rgba(0,0,0,.2))}.card.total{border-left:4px solid var(--primary-color)}.card.warn{border-left:4px solid var(--warning-color,#ffa600)}.label{color:var(--secondary-text-color);font-size:13px}.big{font-size:24px;margin-top:4px}.sub{color:var(--secondary-text-color);font-size:12px;margin-top:2px}.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}.open{display:flex;align-items:center;gap:12px;background:var(--card-background-color);border-left:4px solid var(--info-color,#039be5);padding:8px 12px;border-radius:8px;margin-bottom:12px}.open-label{flex:1 1 auto}.end-trip{border:1px solid var(--primary-color);background:var(--primary-color);color:var(--text-primary-color,#fff);padding:6px 12px;border-radius:14px;cursor:pointer;font-size:13px}.end-trip:hover{filter:brightness(1.1)}.merge-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--card-background-color);border:1px solid var(--primary-color);padding:8px 12px;border-radius:8px;margin-bottom:12px}.sel-count{font-weight:500}.merge-btn,.clear-btn{border:1px solid var(--divider-color);background:var(--primary-color);color:var(--text-primary-color,#fff);border-color:var(--primary-color);padding:6px 12px;border-radius:14px;cursor:pointer;font-size:13px}.clear-btn{background:transparent;color:var(--primary-text-color)}.merge-btn:hover,.clear-btn:hover{filter:brightness(1.05)}.hint{color:var(--secondary-text-color);font-size:12px}table{width:100%;min-width:640px;border-collapse:collapse;background:var(--card-background-color);border-radius:12px;overflow:hidden}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--divider-color);font-size:14px;vertical-align:middle}th{color:var(--secondary-text-color);font-weight:500}th:last-child,td:last-child{width:1%;white-space:nowrap;text-align:right}th.select-cell,td.select-cell{width:32px;text-align:center;vertical-align:middle}tbody tr:hover{background:var(--secondary-background-color, rgba(0,0,0,.04))}tr.selected td{background:var(--primary-color, #03a9f4);color:var(--text-primary-color,#fff)}tr.unassigned td:nth-child(2){border-left:4px solid var(--warning-color,#ffa600)}small{color:var(--secondary-text-color)}.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--divider-color);background:transparent;color:inherit;padding:4px 10px;border-radius:14px;cursor:pointer;font-size:13px}.pending{background:var(--card-background-color);border-left:4px solid var(--warning-color,#ffa600);padding:8px 12px;border-radius:8px;margin-bottom:12px}.chip:disabled{cursor:default;opacity:.7}.chip.on{background:var(--primary-color);color:var(--text-primary-color,#fff);border-color:var(--primary-color)}.del{background:none;border:none;color:var(--secondary-text-color);cursor:pointer;font-size:16px;padding:4px;line-height:1;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}.del:hover{color:var(--error-color,#db4437)}@media (max-width:600px){.wrap{padding:8px}.table-wrap table{font-size:13px;min-width:0}.table-wrap table thead{display:none}.table-wrap table,.table-wrap table tbody,.table-wrap table tr,.table-wrap table td{display:block;width:100%}.table-wrap table tr{margin-bottom:12px;border:1px solid var(--divider-color);border-radius:12px;padding:8px;background:var(--card-background-color)}.table-wrap table td{padding:6px 8px;border-bottom:1px solid var(--divider-color);text-align:left;display:flex;align-items:center;justify-content:space-between;gap:8px}.table-wrap table td:last-child{border-bottom:none;text-align:right;justify-content:flex-end}.table-wrap table td.actions{justify-content:flex-end}.table-wrap table td.select-cell{justify-content:flex-start}.cards{grid-template-columns:1fr 1fr}.filter-row{flex-direction:column;align-items:stretch}}
     </style>`;
   }
 }

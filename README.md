@@ -79,6 +79,16 @@ notice disappears.
 Switching back to *Off* stops further summarizing; existing
 summaries stay as they are.
 
+## What's new in 1.4.0
+
+- **Configurable default view of the trip list:** in the panel, *Last trips*
+  now has a *Count* selector (5, 10, 20, 50 or 100; default 10). Choose a
+  timeframe and click **Save as default view** to open the panel with it
+  next time. *Month* then always opens on the current month, a *custom
+  range* keeps its dates. The default is stored per Home Assistant user, so
+  it follows you to every device; nothing changes in the integration's
+  settings.
+
 ## What's new in 1.3.2
 
 - **Clearer option labels:** the option is now called *Summarize trips per
